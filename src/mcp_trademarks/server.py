@@ -197,11 +197,40 @@ async def search_trademark(
 
 @mcp.tool
 async def assess_similarity(
-    candidate: Annotated[str, Field(min_length=1, description="Обозначение-кандидат для оценки чистоты.")],
-    against: Annotated[list[str] | None, Field(default=None, description="Конкретные обозначения/номера для сравнения (иначе — по реестру).")] = None,
-    classes: Annotated[list[int] | None, Field(default=None, description="Классы МКТУ 1–45.")] = None,
+    candidate: Annotated[
+        str,
+        Field(min_length=1, description=(
+            "Словесное обозначение, для которого запрашивается оценка сходства."
+        )),
+    ],
+    against: Annotated[
+        list[str] | None,
+        Field(default=None, description=(
+            "Необязательные обозначения или номера для сравнения. Доступ к "
+            "источнику всё равно требуется."
+        )),
+    ] = None,
+    classes: Annotated[
+        list[int] | None,
+        Field(default=None, description=(
+            "Номера классов МКТУ от 1 до 45. Опустите, если классы не заданы."
+        )),
+    ] = None,
 ) -> dict[str, Any]:
-    """Оценка сходства без платного поиска по реестру недоступна. Честный отказ, не пустой список."""
+    """Запросить справочную оценку сходства словесного обозначения для проверки кандидата.
+    Передайте candidate; against и classes сужают запрос, если услуга поддерживает
+    оценку.
+
+    Запрос на чтение. Открытый реестр по свидетельствам не выполняет оценку сходства. Без
+    подключённого доступа инструмент возвращает ready=false и source_not_configured. С
+    учёткой ФИПС возвращает spec_closed, поскольку закрыт программный интерфейс.
+    Настроенный MCP_TRADEMARKS_API_KEY передаёт запрос в услугу ATOMNO, доступность
+    оценки определяет её ответ.
+
+    Отказ источника ничего не сообщает о наличии сходных знаков. Для карточки уже известного
+    свидетельства используйте get_trademark_status(number) в открытом реестре ФИПС без
+    ключа. Оценка носит справочный характер и не предсказывает решение о регистрации.
+    """
     return await _paid_or_hosted(
         "assess_similarity",
         lambda: _call(lambda c: c.assess(candidate, against, classes)),
