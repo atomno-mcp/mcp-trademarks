@@ -68,14 +68,32 @@ VERBAL_BIB_HTML = """
 """
 
 
-def test_normalize_digits_and_ru_prefix() -> None:
-    assert normalize_certificate_number("00123456") == "123456"
-    assert normalize_certificate_number("RU 123456") == "123456"
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("00123456", "123456"),
+        ("RU 123456", "123456"),
+        ("790 552", "790552"),
+        ("790\u00a0552", "790552"),
+        ("790\u202f552", "790552"),
+        ("№ 790\u202f552", "790552"),
+        ("RU № 790552", "790552"),
+        ("7 90 55 2", "790552"),
+    ],
+)
+def test_normalize_digits_and_prefixes(raw: str, expected: str) -> None:
+    assert normalize_certificate_number(raw) == expected
 
 
-def test_normalize_rejects_name() -> None:
-    with pytest.raises(FipsOpenError):
-        normalize_certificate_number("Ромашка")
+@pytest.mark.parametrize(
+    "raw",
+    ["Ромашка", "заявка 2020735811", "790№552", "790552, 790553", "790552—790553",
+     "790552\n790553", "№790552 №790553", "https://example.invalid/?candidate=SYNTHETIC_TEST_VALUE"],
+)
+def test_normalize_rejects_unrelated_or_multiple_input(raw: str) -> None:
+    with pytest.raises(FipsOpenError, match="номер свидетельства") as exc:
+        normalize_certificate_number(raw)
+    assert "SYNTHETIC_TEST_VALUE" not in str(exc.value)
 
 
 def test_parse_card_extracts_inid() -> None:

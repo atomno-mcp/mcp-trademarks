@@ -66,6 +66,7 @@ _STATUS_RE = re.compile(
 )
 _CLASS_LINE_RE = re.compile(r"(?:^|[\s>])(0?[1-9]|[1-3][0-9]|4[0-5])\s*[-–—]")
 _NUMBER_RE = re.compile(r"^\d{1,12}$")
+_NUMBER_SPACES = str.maketrans("", "", " \u00a0\u202f")
 _PARSE_FAILED_RU = (
     "Документ с этим номером в открытом реестре ФИПС есть, но поля карточки "
     "разобрать не удалось. Откройте первоисточник и посмотрите глазами. "
@@ -78,13 +79,14 @@ class FipsOpenError(TrademarksError):
 
 
 def normalize_certificate_number(raw: str) -> str:
-    number = raw.strip().replace(" ", "").replace("\u00a0", "")
+    number = raw.strip().translate(_NUMBER_SPACES)
     if number.upper().startswith("RU"):
         number = number[2:]
-    if not _NUMBER_RE.match(number):
+    number = number.removeprefix("№")
+    if not _NUMBER_RE.fullmatch(number):
         raise FipsOpenError(
-            "Номер свидетельства должен быть цифрами (допускается префикс RU). "
-            "Поиск по названию в открытом реестре не предусмотрен."
+            "Укажите один номер свидетельства, например 790552, RU 790552 или № 790 552. "
+            "Поиск по номеру заявки или названию этим инструментом не выполняется."
         )
     return number.lstrip("0") or "0"
 
@@ -331,10 +333,10 @@ class FipsOpenClient:
             raise SourceUnavailable(
                 "Открытый реестр ФИПС не ответил вовремя."
             ) from exc
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError:
             raise SourceUnavailable(
-                f"Открытый реестр ФИПС недоступен: {exc}"
-            ) from exc
+                "Открытый реестр ФИПС недоступен. Проверка не выполнена."
+            ) from None
 
         if resp.status_code in {401, 403}:
             raise SourceUnavailable(
